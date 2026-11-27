@@ -923,7 +923,7 @@
       rb.title = "触发云端数据流水线（GitHub Actions），进度与失败原因实时显示";
       if (APP_CFG.updateMode === "unavailable") {
         rb.textContent = "更新未配置";
-        rb.title = "GitHub Pages 无更新网关；GitHub Actions 当前受账号计费限制阻塞";
+        rb.title = "此站点尚未配置云端更新网关";
       }
     }
     var ampSel = $("amp_window");

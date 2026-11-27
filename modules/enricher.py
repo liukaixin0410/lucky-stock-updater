@@ -164,7 +164,9 @@ def _full_a_codes(trade_date):
             if fetcher.board_of_symbol(symbol) != "未知":
                 codes.append(fetcher.normalize_code(symbol))
         storage.log("全 A 入池 %d 只（AkShare）" % len(codes))
-        return codes
+        if len(codes) >= 5000:
+            return codes
+        storage.log("AkShare 名单不足 5000，回退其他来源")
     except Exception as exc:  # noqa: BLE001
         storage.log("AkShare 全 A 名单失败: %s，回退 BaoStock" % exc)
 
@@ -179,10 +181,17 @@ def _full_a_codes(trade_date):
             if fetcher.board_of_symbol(symbol) != "未知":
                 codes.append(fetcher.normalize_code(code))
         storage.log("全 A 入池 %d 只（BaoStock）" % len(codes))
-        return codes
+        if len(codes) >= 5000:
+            return codes
     except Exception as exc:  # noqa: BLE001
         storage.log("全 A 列表失败: %s" % exc)
-        return []
+    cached = (storage.load_data_doc_safe() or {}).get("stocks") or []
+    cached_codes = sorted({row["code"] for row in cached if row.get("code")})
+    if len(cached_codes) >= 5000:
+        storage.log("上游名单不可用/不完整，使用已验证全 A 缓存名单 %d 只；新上市股票待名单恢复后补入"
+                    % len(cached_codes))
+        return cached_codes
+    return []
 
 
 def ordered_codes(codes, pool_doc):
