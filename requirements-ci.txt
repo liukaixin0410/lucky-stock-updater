@@ -1,0 +1,6 @@
+# GitHub Actions 抓取管线依赖（不含 Web 服务/调度器）
+baostock==0.9.3
+akshare==1.18.88
+pandas==2.3.3
+numpy>=1.26,<3
+requests==2.32.5

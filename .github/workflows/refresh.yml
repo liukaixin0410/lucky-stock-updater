@@ -1,0 +1,125 @@
+name: refresh
+run-name: ${{ github.event.inputs.request_id && format('update-{0}', github.event.inputs.request_id) || format('refresh-{0}', github.event.inputs.mode || github.event_name) }}
+
+# 定时更新数据并部署静态站点。
+# 交易日：09:35 / 11:35 / 14:05 只刷行情；15:10 收盘后全量重算衍生指标。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto / full / quotes"
+        required: false
+        default: "auto"
+      request_id:
+        description: "更新网关请求编号"
+        required: false
+        default: ""
+  schedule:
+    - cron: "35 1 * * 1-5"   # 09:35 CST
+    - cron: "35 3 * * 1-5"   # 11:35 CST
+    - cron: "5 6 * * 1-5"    # 14:05 CST
+    - cron: "10 7 * * 1-5"   # 15:10 CST 收盘后全量
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      TZ: Asia/Shanghai
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 计算缓存日期（北京时间）
+        id: day
+        run: echo "day=$(TZ=Asia/Shanghai date +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+      - name: 恢复数据缓存
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: data-v1-${{ steps.day.outputs.day }}-${{ github.run_id }}
+          restore-keys: |
+            data-v1-
+
+      - name: 首次运行：下载数据种子（可选）
+        if: hashFiles('data/data.json') == ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "未找到 data/data.json，尝试下载数据种子 release…"
+          mkdir -p /tmp/seed
+          if gh release download lucky-data-seed --pattern 'seed.tar.gz' --dir /tmp/seed 2>/dev/null; then
+            tar -xzf /tmp/seed/seed.tar.gz -C .
+            echo "种子解包完成"
+          else
+            echo "::warning::未找到数据种子，将从头全量抓取（可能耗时数小时）"
+          fi
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-ci.txt
+
+      - name: 更新数据
+        env:
+          PYTHONUNBUFFERED: "1"
+          REFRESH_MODE: ${{ github.event.inputs.mode }}
+        run: |
+          MODE="$REFRESH_MODE"
+          if [ -z "$MODE" ]; then MODE="auto"; fi
+          python scripts/ci_refresh.py --mode "$MODE"
+
+      - name: 校验并构建静态快照
+        env:
+          UPDATE_BASE: ${{ vars.UPDATE_BASE }}
+        run: |
+          python scripts/build_static.py --out dist --clean --detail-page detail.html
+
+      - name: 保存已校验数据（发布失败也保留）
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: data-v1-${{ steps.day.outputs.day }}-${{ github.run_id }}
+
+      - name: 部署到 GitHub Pages
+        env:
+          SITE_DEPLOY_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
+        run: |
+          if [ -z "$SITE_DEPLOY_KEY" ]; then
+            echo "::error::缺少 SITE_DEPLOY_KEY，无法发布到 GitHub Pages"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SITE_DEPLOY_KEY" > ~/.ssh/site_key
+          chmod 600 ~/.ssh/site_key
+          ssh-keyscan -t rsa,ecdsa,ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          trap 'rm -f ~/.ssh/site_key' EXIT
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/site_key -o IdentitiesOnly=yes"
+          git clone --depth 1 git@github.com:liukaixin0410/lucky-stock-site.git site-deploy
+          python scripts/publish_static.py dist site-deploy
+          cd site-deploy
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -q -m "deploy: $(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')"
+            git push origin main
+          fi
+          echo "已发布：https://liukaixin0410.github.io/lucky-stock-site/"
+
+      - name: 汇总
+        if: always()
+        run: |
+          python -c "import json; d=json.load(open('data/data.json')); print('数据日', d.get('trade_date'), 'stocks', d.get('count'))" || true

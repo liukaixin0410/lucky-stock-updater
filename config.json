@@ -1,0 +1,61 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8000
+  },
+  "universe": {
+    "mode": "full",
+    "seed_codes": [
+      "sh.600000",
+      "sh.600519",
+      "sh.601318",
+      "sz.000001",
+      "sz.000002",
+      "sz.000651",
+      "sz.300750",
+      "sz.300059",
+      "sh.688981",
+      "sh.688111",
+      "sz.000016",
+      "bj.920002"
+    ],
+    "index": "000300",
+    "full_a": true
+  },
+  "sources": {
+    "preferred_history": "baostock",
+    "preferred_quote": "tencent",
+    "enable_eastmoney": false,
+    "request_timeout": 30,
+    "retries": 2,
+    "quote_batch_size": 80
+  },
+  "enrich": {
+    "batch_size": 200,
+    "batch_interval_sec": 5,
+    "concurrency": 1,
+    "per_stock_timeout": 30,
+    "max_consecutive_failures": 3,
+    "priority": [
+      "main",
+      "full"
+    ],
+    "phases": [
+      "centers",
+      "technical",
+      "fundamental"
+    ]
+  },
+  "filters_default": {
+    "page": 1,
+    "page_size": 100,
+    "include_incomplete": false,
+    "sort_by": "score",
+    "sort_order": "desc"
+  },
+  "stale_days": 7,
+  "backup": {
+    "enabled": false,
+    "daily": true
+  }
+}

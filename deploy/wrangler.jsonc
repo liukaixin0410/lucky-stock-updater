@@ -1,0 +1,12 @@
+{
+  "name": "lucky-stock-update",
+  "main": "_worker.js",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": true,
+  "vars": {
+    "GH_REPO": "liukaixin0410/lucky-stock-updater",
+    "GH_WORKFLOW": "refresh.yml",
+    "ALLOWED_ORIGIN": "https://liukaixin0410.github.io",
+    "SITE_URL": "https://liukaixin0410.github.io/lucky-stock-site/"
+  }
+}

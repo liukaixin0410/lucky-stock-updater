@@ -1,0 +1,9 @@
+data/
+logs/
+cache/
+dist/
+site-deploy/
+.wrangler/
+.dev.vars
+__pycache__/
+*.pyc

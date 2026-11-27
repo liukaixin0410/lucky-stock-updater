@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A股做T候选股筛选系统</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="index">
+  <div class="topbar">
+    <h1>A股做T候选股筛选系统</h1>
+    <span class="meta">交易日 <b id="tradeDate">--</b></span>
+    <span class="meta" id="genTime"></span>
+    <div class="spacer"></div>
+    <div class="counts" id="counts">
+      <span>总数 <b id="cTotal">-</b></span>
+      <span>中枢 <b id="cCenter">-</b></span>
+      <span>技术 <b id="cTech">-</b></span>
+      <span>指标 <b id="cMetrics">-</b></span>
+      <span>基本面 <b id="cFund">-</b></span>
+    </div>
+    <span class="pill" id="taskPill">空闲</span>
+    <div class="alert-wrap">
+      <button class="btn bell-btn" id="alertBell" title="到价提醒通知中心">🔔<span class="bell-badge hide" id="alertBadge">0</span></button>
+      <div class="alert-panel hide" id="alertPanel">
+        <div class="hd">到价提醒 <span class="clear" id="alertReadAll">全部已读</span></div>
+        <div id="alertList"></div>
+      </div>
+    </div>
+    <button class="btn" id="alertTestBtn" title="向网页/Mac/Bark 各发一条测试通知">测试提醒</button>
+  </div>
+
+  <div id="toastWrap"></div>
+
+  <div class="filters">
+    <div class="fitem">股票
+      <input type="text" id="keyword" placeholder="名称 / 代码" autocomplete="off">
+    </div>
+    <div class="fitem">股价(元)
+      <input type="number" id="price_min" placeholder="≥">
+      <input type="number" id="price_max" placeholder="≤">
+    </div>
+    <div class="fitem">振幅(%)
+      <input type="number" id="amp_min" placeholder="≥">
+      <input type="number" id="amp_max" placeholder="≤">
+    </div>
+    <div class="fitem">振幅周期
+      <select id="amp_window">
+        <option value="ytd" selected>今年以来</option>
+        <option value="d5">近5日</option>
+        <option value="d10">近10日</option>
+        <option value="d20">近20日</option>
+        <option value="d60">近60日</option>
+        <option value="d120">近120日</option>
+        <option value="d250">近250日</option>
+        <option value="y3">近3年</option>
+        <option value="y5">近5年</option>
+        <option value="custom">自定义区间</option>
+      </select>
+      <input type="date" id="amp_start" class="hide" title="开始日期（近5年内）">
+      <input type="date" id="amp_end" class="hide" title="结束日期">
+    </div>
+    <div class="fitem">年度振幅(%)
+      <select id="ya_start" title="起始年（第1年=今年）；区间内每一年振幅都需满足条件（且关系）"></select>
+      <span>至</span>
+      <select id="ya_end" title="结束年；与起始年相同即只筛选单一年份"></select>
+      <input type="number" id="ya_min" placeholder="每年≥">
+      <input type="number" id="ya_max" placeholder="每年≤">
+    </div>
+    <div class="fitem">平均换手(%)
+      <select id="turn_window">
+        <option value="1">近1日</option>
+        <option value="3">近3日</option>
+        <option value="5" selected>近5日</option>
+        <option value="20">近20日</option>
+      </select>
+      <input type="number" id="to_min" placeholder="≥">
+      <input type="number" id="to_max" placeholder="≤">
+    </div>
+    <div class="fitem">成交额(亿)
+      <input type="number" id="amount_min" placeholder="≥">
+      <input type="number" id="amount_max" placeholder="≤">
+    </div>
+    <div class="fitem">中枢偏离(%)
+      <input type="number" id="dev1_min" placeholder="≥">
+      <input type="number" id="dev1_max" placeholder="≤">
+    </div>
+    <div class="fitem">逐年中枢漂移(%)
+      <select id="cd_years" title="统计窗口：近N年（第1年=今年）。逐年漂移=(当年年度中枢−上一年年度中枢)÷上一年年度中枢；窗口内每一年的漂移都必须满足条件。正值=中枢逐年上移，负值=下移；窗口内任一年缺值的股票不参与">
+        <option value="2">近2年</option>
+        <option value="3">近3年</option>
+        <option value="5" selected>近5年</option>
+        <option value="10">近10年</option>
+      </select>
+      <input type="number" id="cd_min" placeholder="每年≥" step="any" title="窗口内每一年的漂移都不低于该值：填 0 即筛近N年中枢逐年上涨的股票">
+      <input type="number" id="cd_max" placeholder="每年≤" step="any" title="窗口内每一年的漂移都不高于该值：填 0 即筛近N年中枢逐年下跌的股票">
+    </div>
+    <div class="fitem">市值(亿)
+      <input type="number" id="mcap_min" placeholder="≥">
+      <input type="number" id="mcap_max" placeholder="≤">
+    </div>
+    <div class="fitem">PE
+      <input type="number" id="pe_min" placeholder="≥">
+      <input type="number" id="pe_max" placeholder="≤">
+    </div>
+    <div class="fitem">ROE(%)
+      <input type="number" id="roe_min" placeholder="≥">
+      <input type="number" id="roe_max" placeholder="≤">
+    </div>
+    <div class="fitem">市值类型
+      <select id="board">
+        <option value="">全部</option>
+        <option>主板</option><option>创业板</option><option>科创板</option><option>北交所</option>
+      </select>
+    </div>
+    <div class="fitem">行业
+      <select id="industry"><option value="">全部</option></select>
+    </div>
+    <div class="fitem">等级
+      <select id="grade"><option value="">全部</option><option>A</option><option>B</option><option>C</option><option>D</option></select>
+    </div>
+    <div class="fitem">建议动作
+      <select id="action"><option value="">全部</option><option>做T</option><option>波段</option><option>观察</option><option>回避</option></select>
+    </div>
+    <div class="fitem">中枢
+      <select id="center_status"><option value="">全部</option><option value="done">已完成</option><option value="pending">未完成</option></select>
+    </div>
+    <div class="fitem">技术
+      <select id="tech_status"><option value="">全部</option><option value="done">已完成</option><option value="pending">未完成</option></select>
+    </div>
+    <div class="fitem">基本面
+      <select id="fund_status"><option value="">全部</option><option value="done">已完成</option><option value="pending">未完成</option></select>
+    </div>
+    <label class="check"><input type="checkbox" id="watch_only">★ 只看收藏</label>
+    <label class="check"><input type="checkbox" id="include_incomplete">包含未完成</label>
+    <div class="fitem">每页
+      <select id="page_size"><option>50</option><option selected>100</option><option>200</option><option>500</option></select>
+    </div>
+    <div class="fitem preset">
+      <select id="preset_sel" title="加载已保存的筛选组合"><option value="">筛选组合</option></select>
+      <input type="text" id="preset_name" placeholder="组合名" maxlength="20" title="输入名称后点“保存”，可覆盖同名组合">
+      <button class="btn" id="preset_save" title="把当前筛选条件保存为命名组合">保存组合</button>
+      <button class="btn" id="preset_del" title="删除下拉中选中的组合">删除组合</button>
+    </div>
+    <button class="btn" id="resetBtn">重置筛选</button>
+    <button class="btn primary" id="exportBtn" title="按当前筛选与排序导出全部结果为 CSV（Excel 可直接打开）">导出 CSV</button>
+    <button class="btn" id="refreshBtn">刷新行情</button>
+    <button class="btn primary" id="enrichBatchBtn">补齐一批</button>
+    <button class="btn" id="enrichAllBtn">持续补齐</button>
+    <button class="btn" id="pauseBtn">暂停</button>
+    <button class="btn" id="resumeBtn">恢复</button>
+  </div>
+
+  <div class="tablewrap">
+    <table class="grid">
+      <thead id="thead"></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="pager">
+    <button class="btn" id="prevBtn">上一页</button>
+    <span>第 <b id="pageNow">1</b> / <span id="pageTotal">1</span> 页</span>
+    <button class="btn" id="nextBtn">下一页</button>
+    <span>跳转 <input type="number" id="jumpPage" min="1"> 页</span>
+    <span>共 <b id="totalRows">0</b> 条</span>
+  </div>
+
+  <div class="disclaimer">
+    本系统为个人研究工具，<b>不构成投资建议，不保证收益</b>。数据来自 BaoStock、腾讯行情等免费公开数据源，可能延迟、缺失或错误，请自行核对并独立决策。
+  </div>
+
+  <script src="/static/js/main.js"></script>
+</body>
+</html>

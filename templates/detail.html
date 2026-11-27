@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>股票详情</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="detail">
+  <div class="detail">
+    <div class="backrow">
+      <a class="btn" id="backBtn" href="/">← 返回上一级</a>
+      <button class="btn" id="reloadBtn">刷新</button>
+      <span class="star" id="watchStar">☆</span>
+      <span class="meta muted" id="watchText">加入关注</span>
+      <span class="pill" id="taskPill">--</span>
+    </div>
+
+    <div class="backrow">
+      <h1 style="font-size:20px;margin:0;" id="dName">--</h1>
+      <span class="muted" id="dCode"></span>
+    </div>
+
+    <h2>股票概览</h2>
+    <div class="cards" id="overview"></div>
+
+    <h2>1–10 年自然年度中枢与偏离</h2>
+    <p class="caliber-note">口径：前复权（以最新交易日为基准）。最近价格即交易所实际成交价（与实时行情一致）；历史价格已按历年送股/转增/分红向下调整，因此早年高低点低于当年实际成交价（例：涪陵电力 2017 年实际最高 55.55，前复权后为 6.50），但只有前复权口径才能与当前价直接比较。年振幅 =（年最高−年最低）/年最低×100%，与首页「年度振幅」筛选同口径；<b>年最大回撤基于前复权日线收盘价：年内每个交易日收盘相对「截至当日的年内最高收盘」的回撤取最小值，恒为负值（0 表示年内收盘从未跌破前期最高收盘，即无回撤），与年振幅同源但取样点为收盘而非最高/最低；未上市或无交易数据的年份显 —</b>。年报 ROE 为对应自然年年报披露的加权净资产收益率（新浪 F10，按需抓取、当日缓存）；营业收入/净利润为对应自然年年报利润表全年数（亿元，新浪 F10，与首页 TTM 同字段口径）；当年年报尚未披露时显 —。<span class="hl-note">第 1 行（今年）年报尚未披露时以琥珀色补充行单独标注：ROE、营业收入、净利润统一取最新报告期的本年累计数（年初至报告期，角标「累计」，如前三季累计），三项同口径且严格落在该自然年；累计数非全年、不可与历史年报行直接比较；随季报披露自动更新，全年数待年报披露后回填，无值显 —。滚动 12 个月 TTM 营收/净利润仍见首页与概览卡。</span></p>
+    <div class="panel">
+      <table class="years">
+        <thead>
+          <tr><th>年份</th><th>对应自然年</th><th>年最高</th><th>年最低</th><th title="年振幅 =（年最高−年最低）/年最低×100%，前复权口径">年振幅(%)</th><th title="年最大回撤 = 年内每日收盘价相对截至当日最高收盘的回撤最小值（前复权收盘口径，负值；0=无回撤）">年最大回撤(%)</th><th>中枢价</th><th>当前价</th><th>偏离率</th><th title="对应自然年年报披露的加权净资产收益率（年报口径），数据来自新浪 F10">年报ROE(%)</th><th title="对应自然年年报营业收入（亿元，新浪利润表，银行等无该行时取营业总收入）">营业收入(亿)</th><th title="对应自然年年报净利润，含少数股东损益（亿元，与首页净利润TTM同口径）">净利润(亿)</th><th>状态</th></tr>
+        </thead>
+        <tbody id="yearsBody"></tbody>
+      </table>
+    </div>
+    <p class="caliber-note" id="roeNote"></p>
+    <p class="caliber-note" id="incomeNote"></p>
+
+    <h2>技术指标</h2>
+    <div class="grid2" id="techGrid"></div>
+
+    <h2>详细基本面</h2>
+    <div class="grid2" id="fundGrid"></div>
+
+    <h2>做T / 波段参考</h2>
+    <div class="panel">
+      <table class="kvtable" id="refTable"></table>
+    </div>
+
+    <div class="disclaimer">
+      以上参考均为规则输出，<b>不构成投资建议，不保证收益</b>。数据来自 BaoStock、腾讯行情等免费公开数据源，可能延迟、缺失或错误，请自行核对并独立决策。
+    </div>
+  </div>
+
+  <script src="/static/js/main.js"></script>
+</body>
+</html>
