@@ -1,7 +1,7 @@
 {
   "name": "lucky-stock-update",
   "main": "_worker.js",
-  "compatibility_date": "2026-11-28",
+  "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "vars": {
     "GH_REPO": "liukaixin0410/lucky-stock-updater",
