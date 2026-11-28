@@ -295,6 +295,15 @@ def build(out_dir, data_dir, detail_page="detail"):
     for i, bucket_rows in enumerate(detail_buckets):
         _dump(os.path.join(detail_dir, "%02d.json" % i), dict(bucket_rows))
 
+    # 个人数据密文信封（收藏/手工计划价）：仓库内只有密文，前端口令解密。
+    # 放在版本化目录内，内容变化会自然进入快照指纹并触发 immutable 缓存更新。
+    personal_src = os.path.join(storage.ROOT, "private", "personal.enc.json")
+    if os.path.exists(personal_src):
+        shutil.copy2(personal_src, os.path.join(snapshot_dir, "personal.enc.json"))
+        meta["has_personal"] = True
+    else:
+        meta["has_personal"] = False
+
     _version_snapshot(out_dir, meta)
     _copy_site(out_dir, detail_page)
     _report(out_dir, meta)

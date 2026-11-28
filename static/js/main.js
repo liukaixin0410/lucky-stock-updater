@@ -307,6 +307,12 @@
   var staticRendered = false;
   var staticUpdateTimer = null;
 
+  // 个人数据加密信封（收藏 + 手工计划价）：公开站点只存密文，口令在浏览器内解密
+  var LS_PERSONAL_CACHE = "ls_personal_unlocked_v1"; // 「记住本设备」7 天
+  var SS_PERSONAL_CACHE = "ls_personal_session_v1";  // 当前标签会话，关浏览器即失效
+  var PERSONAL_TTL_DAYS = 7;
+  var personalHash = "";
+
   function lsGet(key) {
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
   }
@@ -904,6 +910,178 @@
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     }).catch(function (e) {
       alert("导出失败：" + e.message);
+    });
+  }
+
+  // ======================================================================
+  // 个人数据加密信封：PBKDF2-SHA256(60 万次) 派生 AES-256-GCM 密钥，
+  // 与 scripts/sync_personal_site.py 的 Python 端完全同构。
+  // 口令只参与本机派生，从不写入网络请求、仓库或页面数据。
+  // ======================================================================
+
+  function b64ToBytes(b64) {
+    var bin = atob(b64), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function sha256Hex(text) {
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return ("0" + b.toString(16)).slice(-2);
+      }).join("");
+    });
+  }
+
+  function personalDecrypt(env, passphrase) {
+    return crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]
+    ).then(function (keyMaterial) {
+      return crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: b64ToBytes(env.salt), iterations: env.iterations, hash: "SHA-256" },
+        keyMaterial, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    }).then(function (key) {
+      return crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: b64ToBytes(env.iv) }, key, b64ToBytes(env.ct));
+    }).then(function (plain) {
+      return JSON.parse(new TextDecoder().decode(plain));
+    });
+  }
+
+  function personalCacheGet(hash) {
+    try {
+      var session = sessionStorage.getItem(SS_PERSONAL_CACHE);
+      if (session) {
+        var sDoc = JSON.parse(session);
+        if (sDoc.env_hash === hash) return sDoc.payload;
+      }
+    } catch (e) { /* 隐私模式忽略 */ }
+    try {
+      var raw = lsGet(LS_PERSONAL_CACHE);
+      if (raw) {
+        var rec = JSON.parse(raw);
+        if (rec.env_hash === hash && rec.expires_at > Date.now()) {
+          try {
+            sessionStorage.setItem(SS_PERSONAL_CACHE,
+              JSON.stringify({ env_hash: hash, payload: rec.payload }));
+          } catch (e2) { /* 忽略 */ }
+          return rec.payload;
+        }
+        lsSet(LS_PERSONAL_CACHE, "");
+        window.localStorage.removeItem(LS_PERSONAL_CACHE);
+      }
+    } catch (e) { /* 缓存损坏按未解锁处理 */ }
+    return null;
+  }
+
+  function personalCacheSet(hash, payload, remember) {
+    try {
+      sessionStorage.setItem(SS_PERSONAL_CACHE, JSON.stringify({ env_hash: hash, payload: payload }));
+    } catch (e) { /* 忽略 */ }
+    if (remember) {
+      lsSet(LS_PERSONAL_CACHE, JSON.stringify({
+        env_hash: hash,
+        expires_at: Date.now() + PERSONAL_TTL_DAYS * 86400000,
+        payload: payload
+      }));
+    }
+  }
+
+  function applyPersonalPayload(payload) {
+    var codes = payload.watch || [];
+    var planItems = payload.plan || {};
+    watch = {};
+    codes.forEach(function (c) { watch[c] = true; });
+    plan = planItems;
+    lsSet(LS_WATCH, JSON.stringify(codes));
+    lsSet(LS_PLAN, JSON.stringify(planItems));
+    document.body.classList.add("personal-unlocked");
+    var badge = document.getElementById("personalBadge");
+    if (badge) badge.remove();
+  }
+
+  function showPersonalOverlay(env) {
+    return new Promise(function (resolve) {
+      var mask = document.createElement("div");
+      mask.className = "personal-mask";
+      mask.innerHTML =
+        '<div class="pm-card" role="dialog" aria-modal="true" aria-label="私密数据解锁">' +
+        '<svg class="pm-lock" viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">' +
+        '<path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z"/>' +
+        "</svg>" +
+        "<h2>私密数据解锁</h2>" +
+        '<p class="pm-desc">收藏与手工计划价已端到端加密存放在本站。输入备份口令后仅在本机解密，口令不会上传，也不写入任何线上文件。</p>' +
+        '<input type="password" class="pm-pass" placeholder="请输入备份口令" autocomplete="current-password" spellcheck="false">' +
+        '<label class="pm-remember-label"><input type="checkbox" class="pm-remember"> 在本设备保持解锁 7 天</label>' +
+        '<div class="pm-err" role="alert"></div>' +
+        '<div class="pm-actions">' +
+        '<button class="btn pm-skip" type="button">暂不解锁</button>' +
+        '<button class="btn primary pm-submit" type="button">解锁</button>' +
+        "</div>" +
+        '<p class="pm-foot">暂不解锁可正常浏览全部行情，仅收藏筛选与手工计划价不可用</p>' +
+        "</div>";
+      document.body.appendChild(mask);
+      var input = mask.querySelector(".pm-pass");
+      var err = mask.querySelector(".pm-err");
+      var remember = mask.querySelector(".pm-remember");
+      input.focus();
+
+      function finish(result) { mask.remove(); resolve(result); }
+      function submit() {
+        var pwd = input.value;
+        if (!pwd) { err.textContent = "请输入口令"; return; }
+        err.textContent = "解密中…";
+        personalDecrypt(env, pwd).then(function (payload) {
+          personalCacheSet(personalHash, payload, remember.checked);
+          applyPersonalPayload(payload);
+          finish(payload);
+        }).catch(function () {
+          err.textContent = "口令错误或数据已损坏，请重试";
+          input.select();
+        });
+      }
+      mask.querySelector(".pm-submit").addEventListener("click", submit);
+      mask.querySelector(".pm-skip").addEventListener("click", function () { finish(null); });
+      input.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+    });
+  }
+
+  function showPersonalBadge() {
+    if (document.getElementById("personalBadge")) return;
+    var b = document.createElement("button");
+    b.id = "personalBadge";
+    b.className = "personal-badge";
+    b.type = "button";
+    b.textContent = "私密数据未解锁，点击解锁";
+    b.addEventListener("click", personalGate);
+    document.body.appendChild(b);
+  }
+
+  function personalGate() {
+    if (!STATIC) return Promise.resolve(false);
+    return ensureStatic().then(function () {
+      if (!staticMeta || !staticMeta.has_personal) return false;
+      var ver = encodeURIComponent(staticMeta.built_at || staticMeta.trade_date || "");
+      return fetch(staticAssetsBase + "personal.enc.json?v=" + ver, { cache: "no-store" })
+        .then(function (resp) {
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          return resp.json();
+        })
+        .then(function (env) {
+          return sha256Hex(env.ct + "|" + (env.synced_at || "")).then(function (hash) {
+            personalHash = hash;
+            var cached = personalCacheGet(hash);
+            if (cached) { applyPersonalPayload(cached); return true; }
+            return showPersonalOverlay(env).then(function (payload) {
+              if (payload) return true;
+              showPersonalBadge();
+              return false;
+            });
+          });
+        });
+    }).catch(function (err) {
+      console.warn("个人数据信封不可用：", err);
+      return false;
     });
   }
 
@@ -2161,9 +2339,17 @@
   // ======================================================================
 
   applyStaticMode();
-  if (document.body.dataset.page === "detail") {
-    bindDetail();
+  function bootApp() {
+    if (document.body.dataset.page === "detail") {
+      bindDetail();
+    } else {
+      bindIndex();
+    }
+  }
+  // 静态托管：先过个人数据解锁门（无信封/跳过/出错都不阻断行情浏览）
+  if (STATIC) {
+    personalGate().then(bootApp, bootApp);
   } else {
-    bindIndex();
+    bootApp();
   }
 })();
