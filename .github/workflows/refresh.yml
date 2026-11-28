@@ -88,7 +88,8 @@ jobs:
         run: |
           python scripts/build_static.py --out dist --clean --detail-page detail.html
 
-      - name: 保存已校验数据（发布失败也保留）
+      - name: 保存数据与断点（发布仍需校验）
+        if: always() && hashFiles('data/data.json') != ''
         uses: actions/cache/save@v4
         with:
           path: data
