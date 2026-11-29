@@ -1028,7 +1028,8 @@
 
       function finish(result) { mask.remove(); resolve(result); }
       function submit() {
-        var pwd = input.value;
+        // 去首尾空白：密码管理器复制常带换行/空格；中间字符原样保留
+        var pwd = input.value.trim();
         if (!pwd) { err.textContent = "请输入口令"; return; }
         err.textContent = "解密中…";
         personalDecrypt(env, pwd).then(function (payload) {
@@ -1036,7 +1037,7 @@
           applyPersonalPayload(payload);
           finish(payload);
         }).catch(function () {
-          err.textContent = "口令错误或数据已损坏，请重试";
+          err.textContent = "口令错误：请检查是否有多余空格，或中文输入法产生了全角字符";
           input.select();
         });
       }
